@@ -2,6 +2,8 @@
 using StockFlowApi.Common;
 using StockFlowApi.DTOs;
 using StockFlowApi.Models;
+using FluentValidation.Results;
+using StockFlowApi.Validators;
 
 namespace StockFlowApi.Services
 {
@@ -33,23 +35,29 @@ namespace StockFlowApi.Services
         }
         public async Task<ServiceResponse<CategoryResponseDto>> CreateAsync(CategoryCreateDto dto)
         {
-            ServiceResponse<CategoryResponseDto> response = new ServiceResponse<CategoryResponseDto>();
+            CategoryCreateDtoValidator validator = new CategoryCreateDtoValidator();
+            ValidationResult validationResult = await validator.ValidateAsync(dto);
 
-            if (string.IsNullOrWhiteSpace(dto.Name))
+            if (!validationResult.IsValid)
             {
-                response.IsSuccess = false;
-                response.ErrorType = ServiceErrorType.BadRequest;
-                response.Message = "Category name cannot be empty.";
-                return response;
+                return new ServiceResponse<CategoryResponseDto>
+                {
+                    IsSuccess = false,
+                    ErrorType = ServiceErrorType.BadRequest,
+                    Message = string.Join(" | ", validationResult.Errors.Select(e => e.ErrorMessage))
+                };
             }
+
             string trimmedName = dto.Name.Trim();
 
             if (await _db.Categories.AnyAsync(c=> c.Name.ToLower() == trimmedName.ToLower()))
             {
-                response.IsSuccess = false;
-                response.ErrorType = ServiceErrorType.Conflict;
-                response.Message = $"A category named '{trimmedName}' already exists.";
-                return response;
+                return new ServiceResponse<CategoryResponseDto>
+                {
+                    IsSuccess = false,
+                    ErrorType = ServiceErrorType.Conflict,
+                    Message = $"A category named '{trimmedName}' already exists."
+                };
             }
 
             Category newCategory = new Category
@@ -60,26 +68,32 @@ namespace StockFlowApi.Services
             _db.Categories.Add(newCategory);
             await _db.SaveChangesAsync();
 
-            response.IsSuccess = true;
-            response.Message = $"Category '{trimmedName}' created successfully.";
-            response.Data = new CategoryResponseDto
+            return new ServiceResponse<CategoryResponseDto>
             {
-                Id = newCategory.Id,
-                Name = newCategory.Name,
-                TotalProducts = 0
+                IsSuccess = true,
+                ErrorType = ServiceErrorType.None,
+                Message = $"Category '{trimmedName}' created successfully.",
+                Data = new CategoryResponseDto
+                {
+                    Id = newCategory.Id,
+                    Name = newCategory.Name,
+                    TotalProducts = 0
+                }
             };
-            return response;
         }
         public async Task<ServiceResponse<CategoryResponseDto>> UpdateAsync(int id, CategoryCreateDto dto)
         {
-            ServiceResponse<CategoryResponseDto> response = new ServiceResponse<CategoryResponseDto>();
+            CategoryCreateDtoValidator validator = new CategoryCreateDtoValidator();
+            ValidationResult validationResult = await validator.ValidateAsync(dto);
 
-            if (string.IsNullOrWhiteSpace(dto.Name))
+            if (!validationResult.IsValid)
             {
-                response.IsSuccess = false;
-                response.ErrorType = ServiceErrorType.BadRequest;
-                response.Message = "Category name cannot be empty.";
-                return response;
+                return new ServiceResponse<CategoryResponseDto>
+                {
+                    IsSuccess = false,
+                    ErrorType = ServiceErrorType.BadRequest,
+                    Message = string.Join(" | ", validationResult.Errors.Select(e => e.ErrorMessage))
+                };
             }
 
             string trimmedName = dto.Name.Trim();
@@ -88,19 +102,23 @@ namespace StockFlowApi.Services
 
             if (theCategory == null)
             {
-                response.IsSuccess = false;
-                response.ErrorType = ServiceErrorType.NotFound;
-                response.Message = $"Category with ID {id} was not found.";
-                return response;
+                return new ServiceResponse<CategoryResponseDto>
+                {
+                    IsSuccess = false,
+                    ErrorType = ServiceErrorType.NotFound,
+                    Message = $"Category with ID {id} was not found."
+                };
             }
 
             bool isNameTaken = await _db.Categories.AnyAsync(c => c.Id != id && c.Name.ToLower() == trimmedName.ToLower());
             if (isNameTaken)
             {
-                response.IsSuccess = false;
-                response.ErrorType = ServiceErrorType.Conflict;
-                response.Message = $"A category named '{trimmedName}' already exists.";
-                return response;
+                return new ServiceResponse<CategoryResponseDto>
+                {
+                    IsSuccess = false,
+                    ErrorType = ServiceErrorType.Conflict,
+                    Message = $"A category named '{trimmedName}' already exists."
+                };
             }
 
             theCategory.Name = trimmedName;
@@ -108,47 +126,54 @@ namespace StockFlowApi.Services
 
             int productCount = await _db.Products.CountAsync(p => p.CategoryId == id);
 
-            response.IsSuccess = true;
-            response.Message = $"Category '{trimmedName}' updated successfully.";
-            response.Data = new CategoryResponseDto
+            return new ServiceResponse<CategoryResponseDto>
             {
-                Id = theCategory.Id,
-                Name = theCategory.Name,
-                TotalProducts = productCount
+                IsSuccess = true,
+                ErrorType = ServiceErrorType.None,
+                Message = $"Category '{trimmedName}' updated successfully.",
+                Data = new CategoryResponseDto
+                {
+                    Id = theCategory.Id,
+                    Name = theCategory.Name,
+                    TotalProducts = productCount
+                }
             };
-
-            return response;
         }
         public async Task<ServiceResponse> DeleteAsync(int id)
         {
-            ServiceResponse response = new ServiceResponse();
-
             Category? theCategory = await _db.Categories.FirstOrDefaultAsync(c => c.Id == id);
 
             if (theCategory == null)
             {
-                response.IsSuccess = false;
-                response.ErrorType = ServiceErrorType.NotFound;
-                response.Message = $"Category with ID {id} was not found.";
-                return response;
+                return new ServiceResponse
+                {
+                    IsSuccess = false,
+                    ErrorType = ServiceErrorType.NotFound,
+                    Message = $"Category with ID {id} was not found."
+                };
             }
 
             bool hasProducts = await _db.Products.AnyAsync(p => p.CategoryId == id);
 
             if(hasProducts)
             {
-                response.IsSuccess = false;
-                response.ErrorType = ServiceErrorType.BadRequest;
-                response.Message = "Cannot delete category because it contains products.";
-                return response;
+                return new ServiceResponse
+                {
+                    IsSuccess = false,
+                    ErrorType = ServiceErrorType.BadRequest,
+                    Message = "Cannot delete category because it contains products."
+                };
             }
 
             _db.Categories.Remove(theCategory);
             await _db.SaveChangesAsync();
 
-            response.IsSuccess = true;
-            response.Message = $"Category '{theCategory.Name}' deleted successfully.";
-            return response;
+            return new ServiceResponse
+            {
+                IsSuccess = true,
+                ErrorType = ServiceErrorType.None,
+                Message = $"Category '{theCategory.Name}' deleted successfully."
+            };
         }
     }
 }

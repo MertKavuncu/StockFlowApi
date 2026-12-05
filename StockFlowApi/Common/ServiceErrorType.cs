@@ -6,6 +6,7 @@
         NotFound,
         BadRequest,
         Conflict,
+        Unauthorized,
         InternalServerError
     }
 }

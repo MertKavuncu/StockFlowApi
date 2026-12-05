@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Http.HttpResults;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using StockFlowApi.Common;
 using StockFlowApi.DTOs;
@@ -17,12 +18,14 @@ namespace StockFlowApi.Controllers
             _productService = productService;
         }
 
+        [Authorize]
         [HttpGet]
-        public async Task<List<ProductResponseDto>> GetAll()
+        public async Task<List<ProductResponseDto>> GetAll([FromQuery] string? name)
         {
-            return await _productService.GetAllAsync();
+            return await _productService.GetAllAsync(name);
         }
 
+        [Authorize]
         [HttpGet("{id}")]
         public async Task<ActionResult<ProductResponseDto?>> GetById(int id)
         {
@@ -35,6 +38,7 @@ namespace StockFlowApi.Controllers
             return Ok(product);
         }
 
+        [Authorize(Roles = "Admin,WarehouseStaff")]
         [HttpPost]
         public async Task<ActionResult<ServiceResponse<ProductResponseDto>>> Create(ProductCreateDto dto)
         {
@@ -55,6 +59,7 @@ namespace StockFlowApi.Controllers
             return Ok(result);
         }
 
+        [Authorize(Roles = "Admin,WarehouseStaff")]
         [HttpPut("{id}")]
         public async Task<ActionResult<ServiceResponse<ProductResponseDto>>> Update(int id, ProductCreateDto dto)
         {
@@ -75,6 +80,7 @@ namespace StockFlowApi.Controllers
             return Ok(result);
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpDelete("{id}")]
         public async Task<ActionResult<ServiceResponse>> Delete(int id)
         {
@@ -90,6 +96,8 @@ namespace StockFlowApi.Controllers
             }
             return Ok(result);
         }
+
+        [Authorize(Roles = "Admin")]
         [HttpGet("export")]
         public async Task<ActionResult<ServiceResponse>> ExportJson()
         {
@@ -109,6 +117,8 @@ namespace StockFlowApi.Controllers
             }
             return Ok(result);
         }
+
+        [Authorize]
         [HttpGet("report")]
         public async Task<ActionResult<List<CategoryStockReportDto>>> StockReport()
         {

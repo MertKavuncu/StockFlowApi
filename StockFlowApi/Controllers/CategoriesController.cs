@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using StockFlowApi.Common;
 using StockFlowApi.DTOs;
 using StockFlowApi.Services;
@@ -16,12 +17,14 @@ namespace StockFlowApi.Controllers
             _categoryService = categoryService;
         }
 
+        [Authorize]
         [HttpGet]
         public async Task<List<CategoryResponseDto>> GetAll()
         {
             return await _categoryService.GetAllAsync();
         }
 
+        [Authorize]
         [HttpGet("{id}")]
         public async Task<ActionResult<CategoryResponseDto?>> GetById(int id)
         {
@@ -34,6 +37,7 @@ namespace StockFlowApi.Controllers
             return Ok(category);
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpPost]
         public async Task<ActionResult<ServiceResponse<CategoryResponseDto>>> Create(CategoryCreateDto dto)
         {
@@ -49,6 +53,8 @@ namespace StockFlowApi.Controllers
             }
             return Ok(result);
         }
+
+        [Authorize(Roles = "Admin")]
         [HttpPut("{id}")]
         public async Task<ActionResult<ServiceResponse<CategoryResponseDto>>> Update(int id, CategoryCreateDto dto)
         {
@@ -68,6 +74,8 @@ namespace StockFlowApi.Controllers
             }
             return Ok(result);
         }
+
+        [Authorize(Roles = "Admin")]
         [HttpDelete("{id}")]
         public async Task<ActionResult<ServiceResponse>> Delete(int id)
         {

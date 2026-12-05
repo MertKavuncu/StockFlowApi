@@ -2,8 +2,9 @@
 using StockFlowApi.Common;
 using StockFlowApi.DTOs;
 using StockFlowApi.Models;
+using StockFlowApi.Validators;
 using System.Text.Json;
-using System.IO;
+using FluentValidation.Results;
 
 namespace StockFlowApi.Services
 {
@@ -15,9 +16,18 @@ namespace StockFlowApi.Services
             _db = db;
         }
 
-        public async Task<List<ProductResponseDto>> GetAllAsync()
+        public async Task<List<ProductResponseDto>> GetAllAsync(string? name = null)
         {
-            List<ProductResponseDto> list = await _db.Products.Select(p => new ProductResponseDto
+            IQueryable<Product> query = _db.Products;
+
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                string cleanName = name.Trim().ToLower();
+
+                query = query.Where(p => p.Name.ToLower().Contains(cleanName));
+            }
+
+            List<ProductResponseDto> list = await query.Select(p => new ProductResponseDto
             {
                 Id = p.Id,
                 Name = p.Name,
@@ -45,33 +55,16 @@ namespace StockFlowApi.Services
         }
         public async Task<ServiceResponse<ProductResponseDto>> CreateAsync(ProductCreateDto dto)
         {
-            //null, same sku, price control, stock control, category id not found
+            ProductCreateDtoValidator validator = new ProductCreateDtoValidator();
+            ValidationResult validationResult = await validator.ValidateAsync(dto);
 
-            if(dto == null || string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.Sku))
+            if (!validationResult.IsValid)
             {
                 return new ServiceResponse<ProductResponseDto>
                 {
                     IsSuccess = false,
                     ErrorType = ServiceErrorType.BadRequest,
-                    Message = "Product name and SKU are required."
-                };
-            }
-            if (dto.Price <= 0)
-            {
-                return new ServiceResponse<ProductResponseDto>
-                {
-                    IsSuccess = false,
-                    ErrorType = ServiceErrorType.BadRequest,
-                    Message = $"Product price cannot be 0 or negative."
-                };
-            }
-            if (dto.StockQuantity < 0)
-            {
-                return new ServiceResponse<ProductResponseDto>
-                {
-                    IsSuccess = false,
-                    ErrorType = ServiceErrorType.BadRequest,
-                    Message = $"Product stock quantity cannot be negative."
+                    Message = string.Join(" | ", validationResult.Errors.Select(e=> e.ErrorMessage))
                 };
             }
 
@@ -130,33 +123,16 @@ namespace StockFlowApi.Services
         }
         public async Task<ServiceResponse<ProductResponseDto>> UpdateAsync(int id, ProductCreateDto dto)
         {
-            //id check, null-name-sku(self) check, price and stock check, category check, detail sku check
+            ProductCreateDtoValidator validator = new ProductCreateDtoValidator();
+            ValidationResult validationResult = await validator.ValidateAsync(dto);
 
-            if(dto == null || string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.Sku))
+            if (!validationResult.IsValid)
             {
                 return new ServiceResponse<ProductResponseDto>
                 {
                     IsSuccess = false,
                     ErrorType = ServiceErrorType.BadRequest,
-                    Message = $"Product name and SKU are required."
-                };
-            }
-            if (dto.Price <= 0)
-            {
-                return new ServiceResponse<ProductResponseDto>
-                {
-                    IsSuccess = false,
-                    ErrorType = ServiceErrorType.BadRequest,
-                    Message = $"Product price cannot be 0 or negative."
-                };
-            }
-            if(dto.StockQuantity < 0)
-            {
-                return new ServiceResponse<ProductResponseDto>
-                {
-                    IsSuccess = false,
-                    ErrorType = ServiceErrorType.BadRequest,
-                    Message = $"Product stock quantity cannot be negative."
+                    Message = string.Join(" | ", validationResult.Errors.Select(e => e.ErrorMessage))
                 };
             }
 
@@ -280,14 +256,16 @@ namespace StockFlowApi.Services
         }
         public async Task<List<CategoryStockReportDto>> StockReportAsync()
         {
-            List<CategoryStockReportDto> report = await _db.Products.GroupBy(p => p.Category).Select(g => new CategoryStockReportDto
-            {
-                CategoryId = g.Key.Id,
-                CategoryName = g.Key.Name,
-                ProductCount = g.Count(),
-                TotalStock = g.Sum(p=> p.StockQuantity),
-                TotalValue = g.Sum(p=> p.Price * p.StockQuantity)
-            }).ToListAsync();
+            List<CategoryStockReportDto> report = await _db.Products
+                .GroupBy(p => new { p.CategoryId, p.Category.Name })
+                .Select(g => new CategoryStockReportDto
+                {
+                    CategoryId = g.Key.CategoryId,
+                    CategoryName = g.Key.Name,
+                    ProductCount = g.Count(),
+                    TotalStock = g.Sum(p => p.StockQuantity),
+                    TotalValue = g.Sum(p => p.Price * p.StockQuantity)
+                }).ToListAsync();
 
             return report;
         }
